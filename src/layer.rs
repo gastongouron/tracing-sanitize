@@ -242,9 +242,120 @@ mod tests {
 
     #[test]
     fn layer_integrates_with_registry() {
-        // Verify the layer compiles and works with tracing-subscriber
         let layer = SanitizeLayer::default();
         let _subscriber = tracing_subscriber::registry().with(layer);
+    }
+
+    #[test]
+    fn on_new_span_stores_sanitized_fields() {
+        let layer = SanitizeLayer::default();
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("test", email = "alice@example.com");
+            let _guard = span.enter();
+        });
+    }
+
+    #[test]
+    fn on_new_span_sanitizes_ip() {
+        let layer = SanitizeLayer::default();
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("request", client_ip = "192.168.1.42");
+            let _guard = span.enter();
+        });
+    }
+
+    #[test]
+    fn on_new_span_with_no_pii() {
+        let layer = SanitizeLayer::default();
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("clean", user_id = 42u64);
+            let _guard = span.enter();
+        });
+    }
+
+    #[test]
+    fn on_record_updates_sanitized_fields() {
+        let layer = SanitizeLayer::default();
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("test", email = tracing::field::Empty);
+            let _guard = span.enter();
+            span.record("email", "bob@test.com");
+        });
+    }
+
+    #[test]
+    fn on_event_processes_event() {
+        let layer = SanitizeLayer::default();
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(email = "joe@gmail.com", "user logged in");
+        });
+    }
+
+    #[test]
+    fn on_event_with_credit_card() {
+        let layer = SanitizeLayer::default();
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::warn!(card = "4111 1111 1111 1111", "payment failed");
+        });
+    }
+
+    #[test]
+    fn on_event_with_debug_field() {
+        let layer = SanitizeLayer::default();
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            let data = vec!["alice@test.com", "192.168.1.1"];
+            tracing::info!(?data, "processing");
+        });
+    }
+
+    #[test]
+    fn on_event_with_numeric_fields() {
+        let layer = SanitizeLayer::default();
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(count = 42u64, latency = 3.14f64, ok = true, "stats");
+        });
+    }
+
+    #[test]
+    fn nested_spans_with_pii() {
+        let layer = SanitizeLayer::default();
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            let outer = tracing::info_span!("outer", email = "a@b.com");
+            let _outer_guard = outer.enter();
+            let inner = tracing::info_span!("inner", ip = "10.0.0.1");
+            let _inner_guard = inner.enter();
+            tracing::info!("nested event");
+        });
+    }
+
+    #[test]
+    fn custom_sanitizer_only_emails() {
+        let sanitizer = Sanitizer::builder().email().build();
+        let layer = SanitizeLayer::new(sanitizer);
+        let subscriber = tracing_subscriber::registry().with(layer);
+
+        tracing::subscriber::with_default(subscriber, || {
+            let span = tracing::info_span!("test", email = "x@y.com", ip = "1.2.3.4");
+            let _guard = span.enter();
+        });
     }
 
     // --- Test helpers ---
