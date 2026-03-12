@@ -1,0 +1,17 @@
+[package]
+name = "tracing-sanitize"
+version = "0.1.0"
+edition = "2021"
+description = "A tracing layer that automatically sanitizes PII from log output"
+license = "MIT"
+repository = "https://github.com/gastongouron/tracing-sanitize"
+keywords = ["tracing", "pii", "sanitize", "logging", "privacy"]
+categories = ["development-tools::debugging"]
+
+[dependencies]
+tracing = "0.1"
+tracing-subscriber = "0.3"
+sanitize-pii = "0.1"
+
+[dev-dependencies]
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
